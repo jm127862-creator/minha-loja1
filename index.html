@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Loja - Clone simples (estilo Shein)</title>
+  <style>
+    /* Reset simples */
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:#fafafa;color:#111}
+    header{background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.06);padding:18px 24px;display:flex;align-items:center;justify-content:space-between}
+    .brand{font-weight:700;letter-spacing:.6px}
+    .actions{display:flex;gap:12px;align-items:center}
+    button{cursor:pointer;border:0;padding:10px 14px;border-radius:10px;background:#111;color:#fff}
+    .secondary{background:#fff;color:#111;border:1px solid #e6e6e6}
+
+    .container{max-width:1100px;margin:28px auto;padding:0 16px}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    .search{flex:1;margin-right:12px}
+    input[type=text]{width:100%;padding:10px;border-radius:10px;border:1px solid #e6e6e6}
+
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+    .card{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 6px 18px rgba(12,12,12,.06);display:flex;flex-direction:column}
+    .thumb{height:260px;background:#f2f2f2;display:flex;align-items:center;justify-content:center;overflow:hidden}
+    .thumb img{width:100%;height:100%;object-fit:cover}
+    .card-body{padding:12px;display:flex;flex-direction:column;gap:6px}
+    .title{font-weight:600}
+    .price{color:#e60023;font-weight:700}
+    .meta{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+
+    .small{font-size:13px;color:#666}
+
+    /* Modal simples */
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:20px}
+    .modal{width:100%;max-width:720px;background:#fff;border-radius:12px;padding:18px;box-shadow:0 8px 40px rgba(0,0,0,.3)}
+    .form-row{display:flex;gap:8px;margin-bottom:10px}
+    .form-row > *{flex:1}
+    label{font-size:13px;color:#444;margin-bottom:6px;display:block}
+    input[type=file]{padding:6px}
+    textarea{min-height:80px;padding:8px;border-radius:8px;border:1px solid #e6e6e6}
+
+    .controls{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+    .note{font-size:12px;color:#777}
+
+    footer{margin:40px 0;text-align:center;color:#777}
+
+    /* responsivo */
+    @media (max-width:520px){.thumb{height:200px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">MinhaLoja</div>
+    <div class="actions">
+      <button id="openAdd">+ Adicionar produto</button>
+      <button id="exportBtn" class="secondary">Exportar JSON</button>
+      <button id="importBtn" class="secondary">Importar JSON</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="search"><input id="search" placeholder="Pesquisar produtos..." type="text"></div>
+      <div class="small note">Dados salvos localmente no navegador (localStorage). Use export/import para backup.</div>
+    </div>
+
+    <section id="grid" class="grid" aria-live="polite"></section>
+
+    <div id="empty" class="small" style="display:none">Nenhum produto — adicione usando "Adicionar produto".</div>
+  </main>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle">Adicionar / Editar Produto</h3>
+      <div style="margin-top:8px">
+        <div class="form-row">
+          <div>
+            <label>Nome</label>
+            <input id="pName" type="text" placeholder="Ex: Vestido floral" />
+          </div>
+          <div>
+            <label>Preço (R$)</label>
+            <input id="pPrice" type="number" min="0" step="0.01" placeholder="79.90" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div style="flex:1">
+            <label>Categoria</label>
+            <input id="pCategory" type="text" placeholder="Ex: Feminino / Blusa" />
+          </div>
+          <div style="flex:1">
+            <label>Tamanho(s) (vírgula separado)</label>
+            <input id="pSizes" type="text" placeholder="P,M,G" />
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px">
+          <label>Descrição</label>
+          <textarea id="pDesc" placeholder="Descrição do produto"></textarea>
+        </div>
+
+        <div style="margin-bottom:10px">
+          <label>Imagens (pode selecionar várias)</label>
+          <input id="pImages" type="file" accept="image/*" multiple />
+          <div class="small note">As imagens são convertidas para base64 e guardadas localmente. Para loja real, use um backend ou CDN.</div>
+        </div>
+
+        <div class="controls">
+          <button id="cancel" class="secondary">Cancelar</button>
+          <button id="save">Salvar produto</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Template simples — pronto para subir no GitHub Pages. (static)</footer>
+
+  <input id="fileImport" type="file" accept="application/json" style="display:none" />
+
+  <script>
+    // Estrutura: produtos[] salvo em localStorage como 'minha_loja_produtos'
+    const LS_KEY = 'minha_loja_produtos_v1';
+    let produtos = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+    let editingId = null;
+
+    // elementos
+    const grid = document.getElementById('grid');
+    const empty = document.getElementById('empty');
+    const modalBg = document.getElementById('modalBg');
+    const openAdd = document.getElementById('openAdd');
+    const cancel = document.getElementById('cancel');
+    const saveBtn = document.getElementById('save');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const fileImport = document.getElementById('fileImport');
+    const search = document.getElementById('search');
+
+    // form
+    const pName = document.getElementById('pName');
+    const pPrice = document.getElementById('pPrice');
+    const pCategory = document.getElementById('pCategory');
+    const pSizes = document.getElementById('pSizes');
+    const pDesc = document.getElementById('pDesc');
+    const pImages = document.getElementById('pImages');
+
+    function saveLS(){
+      localStorage.setItem(LS_KEY, JSON.stringify(produtos));
+    }
+
+    function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+    function render(filter){
+      grid.innerHTML = '';
+      const list = produtos.filter(p=>{
+        if(!filter) return true;
+        const q = filter.toLowerCase();
+        return p.name.toLowerCase().includes(q)|| (p.category||'').toLowerCase().includes(q);
+      });
+      if(list.length===0){ empty.style.display='block'; return } else empty.style.display='none';
+
+      list.forEach(prod=>{
+        const el = document.createElement('article');
+        el.className = 'card';
+        el.innerHTML = `
+          <div class="thumb">${prod.images && prod.images[0] ? `<img alt="${escapeHtml(prod.name)}" src="${prod.images[0]}">` : '<div class="small">Sem imagem</div>'}</div>
+          <div class="card-body">
+            <div class="title">${escapeHtml(prod.name)}</div>
+            <div class="small">${escapeHtml(prod.category||'')}</div>
+            <div class="meta"><div class="price">R$ ${Number(prod.price).toFixed(2)}</div><div class="small">${(prod.sizes||[]).join(' ')}</div></div>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="secondary" data-action="edit" data-id="${prod.id}">Editar</button><button data-action="del" data-id="${prod.id}" class="secondary">Excluir</button><button data-action="view" data-id="${prod.id}" class="secondary">Ver</button></div>
+          </div>
+        `;
+        grid.appendChild(el);
+      });
+    }
+
+    function escapeHtml(s){return (s+'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
+
+    // abrir modal
+    openAdd.addEventListener('click',()=>{
+      editingId = null; clearForm(); openModal();
+    });
+    cancel.addEventListener('click',()=>closeModal());
+
+    // click delegação
+    grid.addEventListener('click',e=>{
+      const b = e.target.closest('button'); if(!b) return;
+      const id = b.dataset.id; const action = b.dataset.action;
+      if(action==='edit') startEdit(id);
+      if(action==='del') deleteProd(id);
+      if(action==='view') viewProd(id);
+    });
+
+    function startEdit(id){
+      const prod = produtos.find(p=>p.id===id); if(!prod) return alert('Produto não encontrado');
+      editingId = id;
+      pName.value = prod.name; pPrice.value = prod.price; pCategory.value = prod.category||'';
+      pSizes.value = (prod.sizes||[]).join(','); pDesc.value = prod.description||'';
+      openModal();
+    }
+
+    function viewProd(id){
+      const prod = produtos.find(p=>p.id===id); if(!prod) return; 
+      const win = window.open('','_blank');
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(prod.name)}</title></head><body style="font-family:Arial;padding:20px"><h2>${escapeHtml(prod.name)}</h2><p>${escapeHtml(prod.category||'')}</p><p style="font-weight:700">R$ ${Number(prod.price).toFixed(2)}</p>${(prod.images||[]).map(i=>`<img style="max-width:300px;display:block;margin-bottom:10px" src="${i}">`).join('')}<p>${escapeHtml(prod.description||'')}</p></body></html>`;
+      win.document.write(html); win.document.close();
+    }
+
+    function deleteProd(id){
+      if(!confirm('Excluir este produto?')) return;
+      produtos = produtos.filter(p=>p.id!==id); saveLS(); render(search.value);
+    }
+
+    // salvar produto
+    saveBtn.addEventListener('click',async ()=>{
+      const name = pName.value.trim();
+      const price = parseFloat(pPrice.value)||0;
+      if(!name) return alert('Nome obrigatório');
+      const category = pCategory.value.trim();
+      const sizes = pSizes.value.split(',').map(s=>s.trim()).filter(Boolean);
+      const description = pDesc.value.trim();
+
+      // ler imagens selecionadas e converter para base64
+      const files = Array.from(pImages.files || []);
+      const imagesBase64 = [];
+      for(const f of files){
+        imagesBase64.push(await fileToDataURL(f));
+      }
+
+      if(editingId){
+        const prod = produtos.find(p=>p.id===editingId);
+        prod.name = name; prod.price = price; prod.category=category; prod.sizes = sizes; prod.description = description;
+        if(imagesBase64.length) prod.images = imagesBase64.concat(prod.images||[]).slice(0,6); // manter até 6
+      } else {
+        produtos.unshift({id:uid(), name, price, category, sizes, description, images:imagesBase64});
+      }
+      saveLS(); closeModal(); render(search.value);
+    });
+
+    function clearForm(){ pName.value=''; pPrice.value=''; pCategory.value=''; pSizes.value=''; pDesc.value=''; pImages.value=''; }
+    function openModal(){ modalBg.style.display='flex' }
+    function closeModal(){ modalBg.style.display='none'; clearForm(); editingId=null }
+
+    function fileToDataURL(file){
+      return new Promise((res,rej)=>{
+        const fr = new FileReader(); fr.onload = ()=>res(fr.result); fr.onerror = rej; fr.readAsDataURL(file);
+      })
+    }
+
+    // export / import
+    exportBtn.addEventListener('click',()=>{
+      const blob = new Blob([JSON.stringify(produtos, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'minha_loja_produtos.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    importBtn.addEventListener('click',()=>fileImport.click());
+    fileImport.addEventListener('change', async e=>{
+      const f = e.target.files[0]; if(!f) return; const text = await f.text();
+      try{ const parsed = JSON.parse(text); if(!Array.isArray(parsed)) throw new Error('Formato inválido'); produtos = parsed; saveLS(); render(); alert('Importação concluída'); }catch(err){ alert('Arquivo inválido: '+err.message) }
+      fileImport.value='';
+    });
+
+    // pesquisa
+    search.addEventListener('input',()=>render(search.value));
+
+    // init
+    render();
+
+    // acessibilidade: fechar modal ao clicar fora
+    modalBg.addEventListener('click',e=>{ if(e.target===modalBg) closeModal(); });
+
+    // dicas: para usar no GitHub Pages -> subir este arquivo .html
+    
+  </script>
+</body>
+</html>
